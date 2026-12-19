@@ -413,7 +413,7 @@ homebudget batch run --file operations.json --error-report batch_errors.json
 
 ### JSON structure
 
-Each entry is an object with `resource` (expense, income, transfer), `operation` (add, update, delete), and `parameters` using the same fields as single-record CLI commands.
+Each entry is an object with `resource` (expense, income, transfer), `operation` (add, update, delete), and `parameters` using the same fields as single-record CLI commands. An expense add or update also takes `payee`, the name of an existing Payee.
 
 ```json
 [

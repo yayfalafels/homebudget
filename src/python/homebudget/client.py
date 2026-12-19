@@ -297,12 +297,15 @@ class HomeBudgetClient:
         currency_amount: Decimal | str | int | float | None = None,
         amount_decimal_places: int | None = None,
         currency_amount_decimal_places: int | None = None,
+        payee: str | None = None,
     ) -> dict[str, object]:
         """Collect which fields were provided for update.
         
         Excludes internal rounding metadata (decimal_places fields).
         """
         changed = {}
+        if payee is not None:
+            changed["payee"] = payee
         if amount is not None:
             changed["amount"] = amount
         if notes is not None:
@@ -535,6 +538,7 @@ class HomeBudgetClient:
             amount=base_amount,
             account=expense.account,
             notes=expense.notes,
+            payee=expense.payee,
             currency=account_currency,
             currency_amount=Decimal(str(expense.amount)),
         )
@@ -828,6 +832,7 @@ class HomeBudgetClient:
         currency: str | None = None,
         currency_amount: Decimal | str | int | float | None = None,
         exchange_rate: Decimal | str | int | float | None = None,
+        payee: str | None = None,
     ) -> ExpenseRecord:
         """Update an expense and return the latest record.
         
@@ -840,7 +845,7 @@ class HomeBudgetClient:
             currency_amount=currency_amount,
             exchange_rate=exchange_rate,
             label="Expense update",
-            allow_empty=notes is not None,
+            allow_empty=notes is not None or payee is not None,
         )
 
         amount_decimal_places = None
@@ -860,6 +865,7 @@ class HomeBudgetClient:
                 "currency_amount": currency_amount,
                 "amount_decimal_places": amount_decimal_places,
                 "currency_amount_decimal_places": currency_amount_decimal_places,
+                "payee": payee,
             },
             sync_operation="UpdateExpense",
         )
@@ -1287,6 +1293,7 @@ class HomeBudgetClient:
             amount=amount,
             account=str(parameters.get("account") or ""),
             notes=str(parameters.get("notes")) if parameters.get("notes") is not None else None,
+            payee=str(parameters.get("payee")) if parameters.get("payee") else None,
             currency=currency,
             currency_amount=currency_amount,
         )
@@ -1379,17 +1386,20 @@ class HomeBudgetClient:
                 )
                 currency = parameters.get("currency")
                 notes = parameters.get("notes")
-                if amount is None and notes is None and currency is None and currency_amount is None:
+                payee = parameters.get("payee")
+                if (amount is None and notes is None and currency is None and currency_amount is None
+                        and payee is None):
                     raise ValueError("Expense update requires at least one field")
                 normalized_currency = str(currency) if currency is not None else None
                 normalized_notes = str(notes) if notes is not None else None
+                normalized_payee = str(payee) if payee is not None else None
                 amount, currency, currency_amount = self._normalize_forex_inputs(
                     amount=amount,
                     currency=normalized_currency,
                     currency_amount=currency_amount,
                     exchange_rate=exchange_rate,
                     label="Expense update",
-                    allow_empty=notes is not None,
+                    allow_empty=notes is not None or payee is not None,
                 )
                 amount_decimal_places = None
                 currency_amount_decimal_places = None
@@ -1405,9 +1415,11 @@ class HomeBudgetClient:
                     currency_amount=currency_amount,
                     amount_decimal_places=amount_decimal_places,
                     currency_amount_decimal_places=currency_amount_decimal_places,
+                    payee=normalized_payee,
                 )
                 changed = self._collect_changed_fields(
-                    amount, normalized_notes, normalized_currency, currency_amount
+                    amount, normalized_notes, normalized_currency, currency_amount,
+                    payee=normalized_payee,
                 )
                 return record, "UpdateExpense", changed
             key = self._parse_key(parameters.get("key"), "Expense key")

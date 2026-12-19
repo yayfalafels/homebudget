@@ -131,15 +131,22 @@ class SyncUpdateManager:
                 entity_name = field_spec["entity"]
                 source_field = field_spec["source"]
                 entity_value = getattr(record, source_field)
-                entity_data = self._get_entity_device_cached(entity_name, entity_value, entity_cache)
-                payload[field_name] = entity_data["device_key"]
+                if field_spec.get("optional") and not entity_value:
+                    # no linked entity, such as an expense with no payee
+                    payload[field_name] = 0
+                else:
+                    entity_data = self._get_entity_device_cached(entity_name, entity_value, entity_cache)
+                    payload[field_name] = entity_data["device_key"]
             
             elif field_type == "entity_device_id":
                 entity_name = field_spec["entity"]
                 source_field = field_spec["source"]
                 entity_value = getattr(record, source_field)
-                entity_data = self._get_entity_device_cached(entity_name, entity_value, entity_cache)
-                payload[field_name] = entity_data["device_id"]
+                if field_spec.get("optional") and not entity_value:
+                    payload[field_name] = ""
+                else:
+                    entity_data = self._get_entity_device_cached(entity_name, entity_value, entity_cache)
+                    payload[field_name] = entity_data["device_id"]
         
         return payload
 

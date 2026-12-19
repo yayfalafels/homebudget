@@ -5,9 +5,9 @@ repo_url: https://github.com/yayfalafels/homebudget
 repo_name: yayfalafels/homebudget
 
 extra:
-  version: "2.1.1"
+  version: "2.2.0"
 
-copyright: Copyright &copy; 2026 HomeBudget Python Wrapper | Version 2.1.1
+copyright: Copyright &copy; 2026 HomeBudget Python Wrapper | Version 2.2.0
 
 theme:
   name: material
@@ -99,6 +99,8 @@ nav:
     - Workflow: workflow.md
 
   - Releases:
+    - 2.2.0:
+      - Payee and Foreign Accounts: releases/220/220-payee-and-foreign-accounts.md
     - 2.1.1:
       - Negative Amounts Support: releases/211/211-negative-amounts.md
   

@@ -215,7 +215,7 @@ class Repository(PersistenceBackend):
                 DEFAULT_MASTER_KEY,
                 DEFAULT_INCLUDES_RECEIPT,
                 account["key"],
-                DEFAULT_PAYEE_KEY,
+                self._get_payee_key(expense.payee),
                 DEFAULT_BILL_KEY,
                 device_id_key,
                 device_key,
@@ -246,7 +246,7 @@ class Repository(PersistenceBackend):
                 TRANSACTION_TYPES["expense"],
                 expense_key,
                 expense.date.isoformat(),
-                float(amount),
+                float(self._account_trans_amount(account["currency"], amount, currency_amount)),
                 DEFAULT_CHECKED,
             ),
         )
@@ -280,11 +280,13 @@ class Repository(PersistenceBackend):
                 Expense.timeStamp,
                 Account.name AS account,
                 Category.name AS category,
-                SubCategory.name AS subcategory
+                SubCategory.name AS subcategory,
+                Payee.name AS payee
             FROM Expense
             JOIN Account ON Account.key = Expense.payFrom
             JOIN Category ON Category.key = Expense.catKey
             JOIN SubCategory ON SubCategory.key = Expense.subCatKey
+            LEFT JOIN Payee ON Payee.key = Expense.payeeKey
             WHERE Expense.key = ?
             """,
             (key,),
@@ -299,7 +301,7 @@ class Repository(PersistenceBackend):
             amount=Decimal(str(row["amount"])),
             account=row["account"],
             notes=row["notes"],
-            payee=None,
+            payee=row["payee"],
             currency=row["currency"],
             currency_amount=Decimal(str(row["currencyAmount"]))
             if row["currencyAmount"] is not None
@@ -338,11 +340,13 @@ class Repository(PersistenceBackend):
                 Expense.timeStamp,
                 Account.name AS account,
                 Category.name AS category,
-                SubCategory.name AS subcategory
+                SubCategory.name AS subcategory,
+                Payee.name AS payee
             FROM Expense
             JOIN Account ON Account.key = Expense.payFrom
             JOIN Category ON Category.key = Expense.catKey
             JOIN SubCategory ON SubCategory.key = Expense.subCatKey
+            LEFT JOIN Payee ON Payee.key = Expense.payeeKey
             {where_clause}
             ORDER BY Expense.date DESC, Expense.key DESC
             """,
@@ -358,7 +362,7 @@ class Repository(PersistenceBackend):
                 amount=Decimal(str(row["amount"])),
                 account=row["account"],
                 notes=row["notes"],
-                payee=None,
+                payee=row["payee"],
                 currency=row["currency"],
                 currency_amount=Decimal(str(row["currencyAmount"]))
                 if row["currencyAmount"] is not None
@@ -377,11 +381,18 @@ class Repository(PersistenceBackend):
         currency_amount: Decimal | str | int | float | None = None,
         amount_decimal_places: int | None = None,
         currency_amount_decimal_places: int | None = None,
+        payee: str | None = None,
     ) -> ExpenseRecord:
-        """Update an expense and return the latest record."""
+        """Update an expense and return the latest record.
+
+        payee names an existing Payee and replaces the expense's payee. None leaves it unchanged.
+        """
         self._ensure_connection()
         updates = []
         params: list[object] = []
+        if payee is not None:
+            updates.append("payeeKey = ?")
+            params.append(self._get_payee_key(payee))
         normalized_amount: Decimal | None = None
         normalized_currency_amount: Decimal | None = None
         if amount is not None:
@@ -419,11 +430,8 @@ class Repository(PersistenceBackend):
             f"UPDATE Expense SET {', '.join(updates)} WHERE key = ?",
             params,
         )
-        if normalized_amount is not None:
-            self.connection.execute(
-                "UPDATE AccountTrans SET transAmount = ? WHERE transType = ? AND transKey = ?",
-                (float(normalized_amount), TRANSACTION_TYPES["expense"], key),
-            )
+        if normalized_amount is not None or currency_amount is not None:
+            self._sync_account_trans("Expense", "payFrom", TRANSACTION_TYPES["expense"], key)
         return self.get_expense(key)
 
     def delete_expense(self, key: int) -> None:
@@ -534,7 +542,7 @@ class Repository(PersistenceBackend):
                 TRANSACTION_TYPES["income"],
                 income_key,
                 income.date.isoformat(),
-                float(amount),
+                float(self._account_trans_amount(account["currency"], amount, currency_amount)),
                 DEFAULT_CHECKED,
             ),
         )
@@ -695,11 +703,8 @@ class Repository(PersistenceBackend):
             f"UPDATE Income SET {', '.join(updates)} WHERE key = ?",
             params,
         )
-        if normalized_amount is not None:
-            self.connection.execute(
-                "UPDATE AccountTrans SET transAmount = ? WHERE transType = ? AND transKey = ?",
-                (float(normalized_amount), TRANSACTION_TYPES["income"], key),
-            )
+        if normalized_amount is not None or currency_amount is not None:
+            self._sync_account_trans("Income", "addIncomeTo", TRANSACTION_TYPES["income"], key)
         return self.get_income(key)
 
     def delete_income(self, key: int) -> None:
@@ -1199,6 +1204,52 @@ class Repository(PersistenceBackend):
             "key": row["key"],
             "currency": row["currency"],
         }
+
+    def _get_payee_key(self, name: str | None) -> int:
+        """Resolve a payee name to its key. No payee gives the default key, 0."""
+        if name is None or not str(name).strip():
+            return DEFAULT_PAYEE_KEY
+        row = self.connection.execute("SELECT key FROM Payee WHERE name = ?", (name,)).fetchone()
+        if row is None:
+            raise NotFoundError("Payee not found")
+        return int(row["key"])
+
+    def _base_currency(self) -> str | None:
+        """The database's base currency, from Settings."""
+        row = self.connection.execute("SELECT currency FROM Settings LIMIT 1").fetchone()
+        return row["currency"] if row is not None else None
+
+    def _account_trans_amount(
+        self, account_currency: str | None, amount: Decimal, currency_amount: Decimal
+    ) -> Decimal:
+        """Amount for AccountTrans, in the account's own currency.
+
+        The HomeBudget app stores the base currency value in amount and the account
+        currency value in currencyAmount for an entry on a foreign currency account,
+        and its AccountTrans row carries currencyAmount. A base currency account
+        carries amount.
+        """
+        base = self._base_currency()
+        if account_currency and base and account_currency != base:
+            return currency_amount
+        return amount
+
+    def _sync_account_trans(self, table: str, account_column: str, trans_type: int, key: int) -> None:
+        """Rewrite the AccountTrans amount of an expense or income from its stored row."""
+        row = self.connection.execute(
+            f"SELECT t.amount, t.currencyAmount, a.currency FROM {table} t "
+            f"JOIN Account a ON a.key = t.{account_column} WHERE t.key = ?",
+            (key,),
+        ).fetchone()
+        if row is None:
+            return
+        trans = self._account_trans_amount(
+            row["currency"], Decimal(str(row["amount"])), Decimal(str(row["currencyAmount"]))
+        )
+        self.connection.execute(
+            "UPDATE AccountTrans SET transAmount = ? WHERE transType = ? AND transKey = ?",
+            (float(trans), trans_type, key),
+        )
 
     def _get_category(self, name: str) -> dict[str, object]:
         """Resolve a category row by name."""

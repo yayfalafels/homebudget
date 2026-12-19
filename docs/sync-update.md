@@ -253,7 +253,9 @@ This behavior is implemented in `create_updates_for_changes` in [src/python/home
 
 ## Device identifiers
 
-Device identifiers link operations to devices in the sync group. The wrapper resolves the primary device from DeviceInfo, then resolves entity device ids for related records such as Account, Category, and SubCategory.
+Device identifiers link operations to devices in the sync group. The wrapper resolves the primary device from DeviceInfo, then resolves entity device ids for related records such as Account, Category, SubCategory and Payee.
+
+The payee fields of AddExpense and UpdateExpense, `payeeDeviceKey` and `payeeDeviceId`, are entity fields marked `optional` in `sync-config.json`. An expense with no payee sends 0 and an empty string, as the examples below show. Every UpdateExpense carries the expense's current payee, so an update to another field keeps the payee on the mobile device.
 
 Resolution details:
 

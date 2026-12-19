@@ -97,7 +97,9 @@ with HomeBudgetClient() as client:
 
 **`add_expense(expense: ExpenseDTO) -> ExpenseRecord`**
 
-Add a single expense. For base currency accounts, provide `amount` only. For foreign currency accounts, provide `currency`, `currency_amount`, and `exchange_rate`. Returns the saved record with generated key.
+Add a single expense. For base currency accounts, provide `amount` only. For foreign currency accounts, provide `currency`, `currency_amount`, and `exchange_rate`. An optional `payee` names an existing Payee; an unknown name raises `NotFoundError`. Returns the saved record with generated key.
+
+On an account whose currency differs from the base currency, the AccountTrans row carries `currency_amount`, the account's own currency, as the HomeBudget app stores it. `amount` stays the base currency value.
 
 ```python
 from decimal import Decimal
@@ -137,7 +139,7 @@ results = client.list_expenses(
 
 **`update_expense(key: int, **fields) -> ExpenseRecord`**
 
-Update specific fields of an existing expense. Accepts `amount`, `currency`, `currency_amount`, `exchange_rate`, `category`, `subcategory`, `account`, `date`, `notes`. Returns the updated record.
+Update specific fields of an existing expense. Accepts `amount`, `currency`, `currency_amount`, `exchange_rate`, `category`, `subcategory`, `account`, `date`, `notes`, `payee`. A `payee` of `""` clears it. Returns the updated record, whose `payee` is read back from the database.
 
 ```python
 from decimal import Decimal

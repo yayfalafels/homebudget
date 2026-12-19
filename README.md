@@ -4,13 +4,15 @@ A Python library and CLI for managing HomeBudget transactions with full CRUD ope
 
 see [HomeBudget Python Wrapper](https://yayfalafels.github.io/homebudget/) for complete documentation and usage guides.
 
-## Release 2.1.1
+## Release 2.2.0
 
-for full release notes, see [211-negative-amounts.md](docs/releases/211/211-negative-amounts.md)
+for full release notes, see [220-payee-and-foreign-accounts.md](docs/releases/220/220-payee-and-foreign-accounts.md)
 
 In this release
 
-1. **Negative Amounts Support**: Updated validation rules to allow negative amounts for income and expenses, while still enforcing non-zero amounts. 
+1. **Payee on Expenses**: expenses take an optional `payee`, read back on every record and carried in the mobile sync.
+2. **Foreign Account Balances**: an expense or income on a foreign currency account now moves the account balance in the account's own currency.
+3. **Sync Config Packaging**: `sync-config.json` now ships with the installed package.
 
 ## Features
 

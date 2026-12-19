@@ -36,6 +36,10 @@ version = {file = "VERSION"}
 [tool.setuptools.packages.find]
 where = ["src/python"]
 
+[tool.setuptools.package-data]
+# sync-config.json drives the SyncUpdate payloads, so it ships with the package
+homebudget = ["*.json"]
+
 [tool.black]
 line-length = 88
 
