@@ -260,3 +260,63 @@ def test_client_balance_with_explicit_date(test_db_path) -> None:
         assert isinstance(result, BalanceRecord)
         assert result.queryDate == query_date
         assert result.balanceAmount == Decimal("950.00")
+
+
+def _insert_trans(conn: sqlite3.Connection, account_key: int, trans_type: str, key: int, date: str, amount: float) -> None:
+    conn.execute(
+        """
+        INSERT INTO AccountTrans (
+            accountKey, timeStamp, transType, transKey, transDate, transAmount, checked
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (account_key, "2026-01-01 00:00:00", TRANSACTION_TYPES[trans_type], key, date, amount, "N"),
+    )
+
+
+@pytest.mark.sit
+def test_balance_before_reconcile_date_all_entry_types(test_db_path) -> None:
+    """Backward balance reverses every type by its sign, as positive stored amounts."""
+    account_key, _ = _setup_balance_test_data(str(test_db_path))
+    with _get_connection(str(test_db_path)) as conn:
+        conn.execute(
+            "DELETE FROM AccountTrans WHERE accountKey = ? AND transType != ?",
+            (account_key, TRANSACTION_TYPES["balance"]),
+        )
+        _insert_trans(conn, account_key, "expense", 901, "2026-01-12", 30.00)
+        _insert_trans(conn, account_key, "income", 902, "2026-01-13", 50.00)
+        _insert_trans(conn, account_key, "transfer_in", 903, "2026-01-14", 100.00)
+        _insert_trans(conn, account_key, "transfer_out", 904, "2026-01-14", 20.00)
+        conn.commit()
+
+    repo = Repository(test_db_path)
+    repo.connect()
+    try:
+        # 1000 - income 50 - transfer in 100 + expense 30 + transfer out 20 = 900
+        result = repo.get_account_balance(account_key, dt.date(2026, 1, 12))
+        assert result["balanceAmount"] == Decimal("900.00")
+    finally:
+        repo.close()
+
+
+@pytest.mark.sit
+def test_balance_before_reconcile_date_query_day_in_reconcile_day_out(test_db_path) -> None:
+    """The query date's entries are reversed, and the reconcile date's entries are not."""
+    account_key, _ = _setup_balance_test_data(str(test_db_path))
+    with _get_connection(str(test_db_path)) as conn:
+        conn.execute(
+            "DELETE FROM AccountTrans WHERE accountKey = ? AND transType != ?",
+            (account_key, TRANSACTION_TYPES["balance"]),
+        )
+        _insert_trans(conn, account_key, "expense", 911, "2026-01-12", 30.00)
+        _insert_trans(conn, account_key, "expense", 912, "2026-01-15", 500.00)
+        conn.commit()
+
+    repo = Repository(test_db_path)
+    repo.connect()
+    try:
+        # 1000 + 30 (query day expense reversed); the 500 on the reconcile day stays out
+        assert repo.get_account_balance(account_key, dt.date(2026, 1, 12))["balanceAmount"] == Decimal("1030.00")
+        # one day later the 30 is no longer in range
+        assert repo.get_account_balance(account_key, dt.date(2026, 1, 13))["balanceAmount"] == Decimal("1000.00")
+    finally:
+        repo.close()

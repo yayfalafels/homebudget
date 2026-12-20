@@ -1108,76 +1108,41 @@ class Repository(PersistenceBackend):
                 - Decimal(str(expense_transfer_out["total"]))
             )
         else:
-            # Backward: subtract all transactions between query date and reconcile date
-            # For transfers (3=out, 4=in), we need to reverse their sign:
-            # - transfer_in (4) amounts should be subtracted (were added after query date)
-            # - transfer_out (3) amounts should be added back (were subtracted after query date)
-            # For other types, amounts are already signed properly
-            
-            # Get transfer_in and transfer_out sums (unsigned, need to apply sign)
-            transfer_in_sum = self.connection.execute(
+            # Backward: reverse the entries from the query date up to, but not
+            # including, the reconcile date. A reconcile record is the balance
+            # at the start of its date, and the query date is a start-of-day
+            # balance too, so entries on the query date are reversed and entries
+            # on the reconcile date are not.
+            # AccountTrans amounts are positive for every type, so the sign comes
+            # from the type: income and transfer_in added to the balance after the
+            # query date, expense and transfer_out subtracted from it.
+            flows = self.connection.execute(
                 """
-                SELECT COALESCE(SUM(transAmount), 0) as total
+                SELECT
+                    COALESCE(SUM(CASE WHEN transType IN (?, ?) THEN transAmount END), 0) AS added,
+                    COALESCE(SUM(CASE WHEN transType IN (?, ?) THEN transAmount END), 0) AS removed
                 FROM AccountTrans
                 WHERE accountKey = ?
-                  AND transType = ?
-                  AND transDate > ?
+                  AND transDate >= ?
                   AND transDate < ?
                 """,
                 (
-                    account_key,
-                    TRANSACTION_TYPES["transfer_in"],
-                    query_date.isoformat(),
-                    reconcile_date.isoformat(),
-                ),
-            ).fetchone()
-            
-            transfer_out_sum = self.connection.execute(
-                """
-                SELECT COALESCE(SUM(transAmount), 0) as total
-                FROM AccountTrans
-                WHERE accountKey = ?
-                  AND transType = ?
-                  AND transDate > ?
-                  AND transDate < ?
-                """,
-                (
-                    account_key,
-                    TRANSACTION_TYPES["transfer_out"],
-                    query_date.isoformat(),
-                    reconcile_date.isoformat(),
-                ),
-            ).fetchone()
-            
-            # Get income and expense sums (already signed: positive for income, negative for expense)
-            other_trans_sum = self.connection.execute(
-                """
-                SELECT COALESCE(SUM(transAmount), 0) as total
-                FROM AccountTrans
-                WHERE accountKey = ?
-                  AND transType IN (?, ?)
-                  AND transDate > ?
-                  AND transDate < ?
-                """,
-                (
-                    account_key,
                     TRANSACTION_TYPES["income"],
+                    TRANSACTION_TYPES["transfer_in"],
                     TRANSACTION_TYPES["expense"],
+                    TRANSACTION_TYPES["transfer_out"],
+                    account_key,
                     query_date.isoformat(),
                     reconcile_date.isoformat(),
                 ),
             ).fetchone()
-            
-            # For backward calculation:
-            # - subtract income and transfer_in (they added to balance)
-            # - add back expense and transfer_out (they subtracted from balance)
+
             balance_amount = (
                 reconcile_amount
-                - Decimal(str(other_trans_sum["total"]))
-                - Decimal(str(transfer_in_sum["total"]))
-                + Decimal(str(transfer_out_sum["total"]))
+                - Decimal(str(flows["added"]))
+                + Decimal(str(flows["removed"]))
             )
-        
+
         return {
             "accountKey": account_key,
             "accountName": account_name,
