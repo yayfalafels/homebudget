@@ -4,15 +4,13 @@ A Python library and CLI for managing HomeBudget transactions with full CRUD ope
 
 see [HomeBudget Python Wrapper](https://yayfalafels.github.io/homebudget/) for complete documentation and usage guides.
 
-## Release 2.2.0
+## Release 2.2.1
 
-for full release notes, see [220-payee-and-foreign-accounts.md](docs/releases/220/220-payee-and-foreign-accounts.md)
+for full release notes, see [221-backward-balance.md](docs/releases/221/221-backward-balance.md)
 
 In this release
 
-1. **Payee on Expenses**: expenses take an optional `payee`, read back on every record and carried in the mobile sync.
-2. **Foreign Account Balances**: an expense or income on a foreign currency account now moves the account balance in the account's own currency.
-3. **Sync Config Packaging**: `sync-config.json` now ships with the installed package.
+1. **Backward Account Balance**: the balance for a date before the latest balance record is now correct.
 
 ## Features
 
