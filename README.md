@@ -4,13 +4,13 @@ A Python library and CLI for managing HomeBudget transactions with full CRUD ope
 
 see [HomeBudget Python Wrapper](https://yayfalafels.github.io/homebudget/) for complete documentation and usage guides.
 
-## Release 2.2.1
+## Release 2.2.2
 
-for full release notes, see [221-backward-balance.md](docs/releases/221/221-backward-balance.md)
+for full release notes, see [222-bug-mixed-transfer-amount.md](docs/releases/222/222-bug-mixed-transfer-amount.md)
 
 In this release
 
-1. **Backward Account Balance**: the balance for a date before the latest balance record is now correct.
+1. **Mixed Currency Transfer Update**: updating a transfer between accounts of two currencies now writes each account's own amount to its leg.
 
 ## Features
 

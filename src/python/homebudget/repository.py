@@ -963,6 +963,7 @@ class Repository(PersistenceBackend):
         """Update a transfer and return the latest record."""
         self._ensure_connection()
         normalized_amount = None
+        normalized_currency_amount = None
         updates = []
         params = []
         if amount is not None:
@@ -996,12 +997,26 @@ class Repository(PersistenceBackend):
             f"UPDATE Transfer SET {', '.join(updates)} WHERE key = ?",
             params,
         )
-        if normalized_amount is not None:
-            # Update both transfer_out and transfer_in amounts
-            self.connection.execute(
-                "UPDATE AccountTrans SET transAmount = ? WHERE transType IN (?, ?) AND transKey = ?",
-                (float(normalized_amount), TRANSACTION_TYPES["transfer_out"], TRANSACTION_TYPES["transfer_in"], key),
+        if normalized_amount is not None or normalized_currency_amount is not None:
+            # Write each leg in its own account currency, as insert_transfer does:
+            # the from leg takes currencyAmount and the to leg takes amount.
+            row = self.connection.execute(
+                "SELECT amount, currencyAmount FROM Transfer WHERE key = ?", (key,)
+            ).fetchone()
+            to_amount = Decimal(str(row["amount"]))
+            from_amount = (
+                Decimal(str(row["currencyAmount"]))
+                if row["currencyAmount"] is not None
+                else to_amount
             )
+            for trans_type, leg_amount in (
+                (TRANSACTION_TYPES["transfer_out"], from_amount),
+                (TRANSACTION_TYPES["transfer_in"], to_amount),
+            ):
+                self.connection.execute(
+                    "UPDATE AccountTrans SET transAmount = ? WHERE transType = ? AND transKey = ?",
+                    (float(leg_amount), trans_type, key),
+                )
         return self.get_transfer(key)
 
     def delete_transfer(self, key: int) -> None:
