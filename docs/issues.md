@@ -10,3 +10,4 @@
 | 007 | closed | BUG         | [007 foreign account balance](https://github.com/yayfalafels/homebudget/issues/7) |
 | 008 | closed | BUG         | [008 sync config packaging](https://github.com/yayfalafels/homebudget/issues/8) |
 | 009 | closed | BUG         | [009 backward balance](https://github.com/yayfalafels/homebudget/issues/9)     |
+| 010 | closed | BUG         | [010 mixed currency transfer update](https://github.com/yayfalafels/homebudget/issues/10) |
